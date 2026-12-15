@@ -100,6 +100,21 @@ placeholders). The rewritten prompt is sent to the cloud; the original prompt is
 local model answers when the cloud refuses. The response carries
 `duo.sanitized` and the panel shows the exact prompt that reached the cloud.
 
+The panel ships three ready-made presets (pick one from the dropdown, then edit if needed):
+
+| Preset | What it does |
+|---|---|
+| **General** *(default)* | domains → `example.com`, IPs → `10.0.0.1` / `203.0.113.10`, companies/systems/people → placeholders, e-mail/phone/ID → examples, passwords/tokens/cookies/keys → `<REDACTED>`; keeps vulnerability class, stack and payload intent |
+| **Strict** | general + URL ids/values, log timestamps and hostnames replaced; every credential redacted |
+| **Minimal** | only the obvious identifiers (domain, IP, company, credentials) are replaced; everything else stays byte-for-byte |
+
+Example (General preset):
+
+```
+before: 审计 10.20.30.40 上 acme-corp.com 的后台，api_key=sk-abc123def456 ...
+after : 审计 10.0.0.1 上 某公司 的后台，api_key=<REDACTED> ...
+```
+
 ## API
 
 | Endpoint | Purpose |

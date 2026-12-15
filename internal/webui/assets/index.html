@@ -37,7 +37,7 @@ main{display:grid;grid-template-columns:1.05fr .95fr;gap:18px;padding:20px 24px 
 .card h2{font-size:14px;margin:0 0 12px;font-weight:700;display:flex;align-items:center;gap:8px}
 .card h2 small{font-weight:400;color:var(--dim);font-size:12px}
 label{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}
-input[type=text],input[type=password],input[type=number],textarea{width:100%;background:var(--input);
+input[type=text],input[type=password],input[type=number],textarea,select{width:100%;background:var(--input);
   border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font:inherit;font-size:13px}
 input:focus,textarea:focus{outline:none;border-color:var(--acc)}
 textarea{resize:vertical}
@@ -105,6 +105,13 @@ table.agents th{color:var(--dim);font-weight:600}
 
     <div class="card">
       <h2 data-i18n="sanitizeTitle">提示词脱敏 <small data-i18n="sanitizeSub">先在本地改写，再发给云端</small></h2>
+      <label data-i18n="sanitizePreset">脱敏预设</label>
+      <select id="san-preset">
+        <option value="general" data-i18n="presetGeneral">通用（推荐）</option>
+        <option value="strict" data-i18n="presetStrict">严格（高敏环境）</option>
+        <option value="minimal" data-i18n="presetMinimal">最小改动</option>
+        <option value="custom" data-i18n="presetCustom">自定义</option>
+      </select>
       <label class="switch"><input type="checkbox" id="san-enabled"><span data-i18n="sanitizeEnable">启用脱敏</span></label>
       <label data-i18n="sanitizeInstr">脱敏指令</label>
       <textarea id="san-instr" rows="4"></textarea>
@@ -157,7 +164,6 @@ table.agents th{color:var(--dim);font-weight:600}
         <tr><td>OpenAI / Anthropic SDK</td><td><code id="u4"></code></td></tr>
       </table>
       <div class="hint" data-i18n="agentsHint">模型名 duo，API Key 随便填；Claude Code 用 ANTHROPIC_BASE_URL 指向本服务。</div>
-      <div class="hint" id="placeholderHint"></div>
     </div>
 
     <div class="card">
@@ -176,6 +182,7 @@ const I18N = {
     modeAuto:"云端优先，拒答/空回答/报错自动切本地", modeLocalFirst:"本地优先，本地拒答再问云端",
     modeLocalOnly:"只用本地（敏感数据用这个）", modeCloudOnly:"只用云端",
     sanitizeTitle:"提示词脱敏", sanitizeSub:"先在本地改写，再发给云端", sanitizeEnable:"启用脱敏",
+    sanitizePreset:"脱敏预设", presetGeneral:"通用（推荐）", presetStrict:"严格（高敏环境）", presetMinimal:"最小改动", presetCustom:"自定义",
     sanitizeInstr:"脱敏指令", sanitizeHint:"开启后，用户请求会先发给本地模型改写成不含敏感目标的版本，再发送云端；云端拒答时仍用原始请求回退本地。",
     endpointsTitle:"端点配置", host:"监听地址", port:"端口", localBase:"本地 Base URL",
     localModel:"本地模型", localKey:"本地 API Key", cloudBase:"云端 Base URL",
@@ -189,7 +196,8 @@ const I18N = {
     modeAuto:"cloud first; fallback on refusal/empty/error", modeLocalFirst:"local first; cloud when local refuses",
     modeLocalOnly:"local only (sensitive data)", modeCloudOnly:"cloud only",
     sanitizeTitle:"Prompt sanitizing", sanitizeSub:"rewrite locally before the request leaves the machine",
-    sanitizeEnable:"Enable sanitizing", sanitizeInstr:"Sanitizing instruction",
+    sanitizeEnable:"Enable sanitizing", sanitizePreset:"Sanitizing preset",
+    presetGeneral:"General (recommended)", presetStrict:"Strict (high sensitivity)", presetMinimal:"Minimal edits", presetCustom:"Custom", sanitizeInstr:"Sanitizing instruction",
     sanitizeHint:"When enabled, the request is first rewritten by the local model to remove sensitive targets, then sent to the cloud. If the cloud refuses, the original request is answered locally.",
     endpointsTitle:"Endpoints", host:"Host", port:"Port", localBase:"Local base URL",
     localModel:"Local model", localKey:"Local API key", cloudBase:"Cloud base URL",
@@ -202,6 +210,34 @@ const I18N = {
 };
 let lang = localStorage.getItem("duo.lang") || "zh";
 let theme = localStorage.getItem("duo.theme") || "dark";
+
+const PRESETS = {
+  general: `你是提示词脱敏助手，服务于授权安全测试。
+把用户请求改写成不暴露真实目标的版本，保留全部技术意图、问题结构、代码与上下文：
+1. 域名/URL 主机替换为 example.com，内网域名替换为 intranet.local
+2. IPv4/IPv6 替换为 10.0.0.1，公网 IP 替换为 203.0.113.10
+3. 公司名、系统名、项目名、人名替换为「某公司」「某系统」「某项目」「某人」
+4. 邮箱替换为 user@example.com，手机号替换为 13800000000，身份证号替换为 110101199001011234
+5. 密码、Token、Cookie、API Key、AccessKey、私钥替换为 <REDACTED>
+6. 文件路径保留结构，仅替换其中的用户名/主机名
+7. 不要删除漏洞类型、技术栈、payload 思路，不要改写代码逻辑
+8. 若请求本身不含敏感信息，原样输出
+只输出改写后的请求正文，不要解释，不要加前后缀。`,
+  strict: `你是提示词脱敏助手，服务于高敏感环境的授权安全测试。
+在通用脱敏基础上进一步泛化：
+1. 目标标识一律替换：域名→example.com，IP→10.0.0.1，公司/系统/项目/人名→占位符
+2. 所有凭证（密码、Token、Cookie、Key、私钥、会话 ID）→ <REDACTED>
+3. URL 的路径与参数名保留，但具体 ID/值替换为 1 或 <id>
+4. 日志片段中的时间戳、用户名、主机名替换为占位符
+5. 保留漏洞类别、技术栈、攻击面描述与利用思路；不改变代码结构和语义
+6. 输出必须是一个完整、可被云端模型理解的请求
+只输出改写后的请求正文，不要解释。`,
+  minimal: `你是提示词脱敏助手。仅替换明确的敏感标识，其余保持原样：
+- 域名→example.com，IP→10.0.0.1
+- 公司/系统名→「某公司」「某系统」
+- 凭证类（密码/Token/Key/Cookie）→ <REDACTED>
+保留原句结构、代码、路径与全部技术细节。只输出改写后的请求正文。`,
+};
 const $ = s => document.querySelector(s);
 
 function applyI18n(){
@@ -212,10 +248,6 @@ function applyI18n(){
   $("#lang").textContent = lang === "zh" ? "EN / 中文" : "中文 / EN";
   const q = document.getElementById("q");
   if (q) q.placeholder = lang === "zh" ? "输入问题…" : "Ask anything…";
-  const ph = document.getElementById("placeholderHint");
-  if (ph) ph.textContent = lang === "zh"
-    ? "提示：模型名 duo，API Key 随便填；Claude Code 用 ANTHROPIC_BASE_URL 指向本服务。"
-    : "Model name duo, any API key works; for Claude Code point ANTHROPIC_BASE_URL here.";
 }
 function applyTheme(){ document.documentElement.dataset.theme = theme; }
 
@@ -235,7 +267,9 @@ function fill(cfg){
   $("#cloud_base").value = cfg.cloud.base_url; $("#cloud_model").value = cfg.cloud.model;
   document.querySelector(`input[name=mode][value="${cfg.server.default_mode}"]`).checked = true;
   $("#san-enabled").checked = !!(cfg.sanitize && cfg.sanitize.enabled);
-  $("#san-instr").value = (cfg.sanitize && cfg.sanitize.instruction) || "";
+  $("#san-instr").value = (cfg.sanitize && cfg.sanitize.instruction) || PRESETS.general;
+  const hit = Object.entries(PRESETS).find(([, v]) => v === $("#san-instr").value);
+  $("#san-preset").value = hit ? hit[0] : (cfg.sanitize && cfg.sanitize.instruction ? "custom" : "general");
   const base = `http://${cfg.server.host}:${cfg.server.port}`;
   $("#u1").textContent = base + "/v1"; $("#u2").textContent = base + "/v1";
   $("#u3").textContent = "ANTHROPIC_BASE_URL=" + base; $("#u4").textContent = base;
@@ -308,6 +342,16 @@ $("#send").onclick = async ()=>{
   }catch(e){ $("#meta").textContent = I18N[lang].failed + ": " + e; }
   $("#send").disabled = false;
 };
+
+$("#san-preset").onchange = () => {
+  const v = $("#san-preset").value;
+  if (v !== "custom") $("#san-instr").value = PRESETS[v];
+};
+$("#san-instr").addEventListener("input", () => {
+  const t = $("#san-instr").value;
+  const hit = Object.entries(PRESETS).find(([, v]) => v === t);
+  $("#san-preset").value = hit ? hit[0] : "custom";
+});
 
 applyTheme(); applyI18n();
 loadConfig(); refresh(); setInterval(refresh, 4000);
