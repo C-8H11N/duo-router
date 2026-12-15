@@ -100,14 +100,33 @@ func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any
 	sctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
 
-	client := upstream.New(config.NormalizeBase(cfg.Local.BaseURL), cfg.Local.APIKey,
-		time.Duration(timeout)*time.Second)
-	res := client.Chat(sctx, map[string]any{
-		"model":       cfg.Local.Model,
+	base := cfg.Local.BaseURL
+	key := cfg.Local.APIKey
+	model := cfg.Local.Model
+	if cfg.Sanitize.BaseURL != "" {
+		base = cfg.Sanitize.BaseURL
+	}
+	if cfg.Sanitize.APIKey != "" {
+		key = cfg.Sanitize.APIKey
+	}
+	if cfg.Sanitize.Model != "" {
+		model = cfg.Sanitize.Model
+	}
+
+	payload := map[string]any{
+		"model":       model,
 		"messages":    []map[string]any{{"role": "user", "content": instr + "\n\n---\n" + text}},
 		"max_tokens":  1024,
 		"temperature": 0.0,
-	})
+	}
+	// Reasoning models must not spend tokens thinking about a rewrite; Ollama's
+	// OpenAI shim rejects unknown fields, so only send it to non-Ollama servers.
+	if eff := cfg.Sanitize.ReasoningEffort; eff != "" && !strings.Contains(base, ":11434") {
+		payload["reasoning_effort"] = eff
+	}
+	client := upstream.New(config.NormalizeBase(base), key,
+		time.Duration(timeout)*time.Second)
+	res := client.Chat(sctx, payload)
 	if res.Err != nil || strings.TrimSpace(res.Content) == "" {
 		return messages, "", res.Err
 	}

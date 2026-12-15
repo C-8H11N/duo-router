@@ -39,6 +39,11 @@ type Sanitize struct {
 	Instruction          string `json:"instruction"`
 	TimeoutSec           int    `json:"timeout_sec"`
 	KeepOriginalForLocal bool   `json:"keep_original_for_local"`
+	// Optional overrides: point the rewriter at a smaller / faster model.
+	BaseURL         string `json:"base_url,omitempty"`
+	Model           string `json:"model,omitempty"`
+	APIKey          string `json:"api_key,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // UI holds interface preferences.
@@ -88,6 +93,7 @@ func Default() *Config {
 				"只输出改写后的请求正文，不要解释，不要加前后缀。",
 			TimeoutSec:           120,
 			KeepOriginalForLocal: true,
+			ReasoningEffort:      "none",
 		},
 		UI: UI{Language: "zh"},
 	}

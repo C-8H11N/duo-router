@@ -115,6 +115,22 @@ before: 审计 10.20.30.40 上 acme-corp.com 的后台，api_key=sk-abc123def456
 after : 审计 10.0.0.1 上 某公司 的后台，api_key=<REDACTED> ...
 ```
 
+**Using a smaller rewriter model.** The sanitizer is a separate call, so it can use a
+different (smaller/faster) model than the main local fallback:
+
+```json
+"sanitize": {
+  "enabled": true,
+  "base_url": "http://127.0.0.1:11434/v1",
+  "model": "qwen3:8b"
+}
+```
+
+Leave `base_url` / `model` empty to reuse the local endpoint. Thinking is disabled for the
+rewrite (`reasoning_effort: "none"`) so a reasoning model does not spend tokens on it. In
+practice a 2B model is too weak to sanitize reliably; 4B–8B works, and the gain is mostly
+VRAM/coexistence rather than wall-clock (the cloud call usually dominates).
+
 ## API
 
 | Endpoint | Purpose |

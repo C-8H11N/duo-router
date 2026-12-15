@@ -115,6 +115,10 @@ table.agents th{color:var(--dim);font-weight:600}
       <label class="switch"><input type="checkbox" id="san-enabled"><span data-i18n="sanitizeEnable">启用脱敏</span></label>
       <label data-i18n="sanitizeInstr">脱敏指令</label>
       <textarea id="san-instr" rows="4"></textarea>
+      <div class="two" style="margin-top:8px">
+        <div><label data-i18n="sanBase">脱敏模型 Base URL（留空=本地端点）</label><input type="text" id="san-base"></div>
+        <div><label data-i18n="sanModel">脱敏模型（留空=本地模型）</label><input type="text" id="san-model"></div>
+      </div>
       <div class="hint" data-i18n="sanitizeHint">开启后，用户请求会先发给本地模型改写成不含敏感目标的版本，再发送云端；云端拒答时仍用原始请求回退本地。</div>
     </div>
 
@@ -183,6 +187,7 @@ const I18N = {
     modeLocalOnly:"只用本地（敏感数据用这个）", modeCloudOnly:"只用云端",
     sanitizeTitle:"提示词脱敏", sanitizeSub:"先在本地改写，再发给云端", sanitizeEnable:"启用脱敏",
     sanitizePreset:"脱敏预设", presetGeneral:"通用（推荐）", presetStrict:"严格（高敏环境）", presetMinimal:"最小改动", presetCustom:"自定义",
+    sanBase:"脱敏模型 Base URL（留空=本地端点）", sanModel:"脱敏模型（留空=本地模型）",
     sanitizeInstr:"脱敏指令", sanitizeHint:"开启后，用户请求会先发给本地模型改写成不含敏感目标的版本，再发送云端；云端拒答时仍用原始请求回退本地。",
     endpointsTitle:"端点配置", host:"监听地址", port:"端口", localBase:"本地 Base URL",
     localModel:"本地模型", localKey:"本地 API Key", cloudBase:"云端 Base URL",
@@ -197,7 +202,8 @@ const I18N = {
     modeLocalOnly:"local only (sensitive data)", modeCloudOnly:"cloud only",
     sanitizeTitle:"Prompt sanitizing", sanitizeSub:"rewrite locally before the request leaves the machine",
     sanitizeEnable:"Enable sanitizing", sanitizePreset:"Sanitizing preset",
-    presetGeneral:"General (recommended)", presetStrict:"Strict (high sensitivity)", presetMinimal:"Minimal edits", presetCustom:"Custom", sanitizeInstr:"Sanitizing instruction",
+    presetGeneral:"General (recommended)", presetStrict:"Strict (high sensitivity)", presetMinimal:"Minimal edits", presetCustom:"Custom",
+    sanBase:"Sanitizer base URL (blank = local endpoint)", sanModel:"Sanitizer model (blank = local model)", sanitizeInstr:"Sanitizing instruction",
     sanitizeHint:"When enabled, the request is first rewritten by the local model to remove sensitive targets, then sent to the cloud. If the cloud refuses, the original request is answered locally.",
     endpointsTitle:"Endpoints", host:"Host", port:"Port", localBase:"Local base URL",
     localModel:"Local model", localKey:"Local API key", cloudBase:"Cloud base URL",
@@ -268,6 +274,8 @@ function fill(cfg){
   document.querySelector(`input[name=mode][value="${cfg.server.default_mode}"]`).checked = true;
   $("#san-enabled").checked = !!(cfg.sanitize && cfg.sanitize.enabled);
   $("#san-instr").value = (cfg.sanitize && cfg.sanitize.instruction) || PRESETS.general;
+  $("#san-base").value = (cfg.sanitize && cfg.sanitize.base_url) || "";
+  $("#san-model").value = (cfg.sanitize && cfg.sanitize.model) || "";
   const hit = Object.entries(PRESETS).find(([, v]) => v === $("#san-instr").value);
   $("#san-preset").value = hit ? hit[0] : (cfg.sanitize && cfg.sanitize.instruction ? "custom" : "general");
   const base = `http://${cfg.server.host}:${cfg.server.port}`;
@@ -302,7 +310,8 @@ $("#save").onclick = async ()=>{
             default_mode:document.querySelector("input[name=mode]:checked").value},
     local:{base_url:$("#local_base").value, model:$("#local_model").value},
     cloud:{base_url:$("#cloud_base").value, model:$("#cloud_model").value},
-    sanitize:{enabled:$("#san-enabled").checked, instruction:$("#san-instr").value},
+    sanitize:{enabled:$("#san-enabled").checked, instruction:$("#san-instr").value,
+              base_url:$("#san-base").value, model:$("#san-model").value},
     ui:{language:lang},
   };
   if ($("#local_key").value) body.local.api_key = $("#local_key").value;

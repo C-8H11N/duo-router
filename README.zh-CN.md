@@ -107,6 +107,20 @@ duo-router --config config.json --port 8095
 改写后：审计 10.0.0.1 上 某公司 的后台，api_key=<REDACTED> ...
 ```
 
+**用更小的本地模型做脱敏。** 脱敏是独立的一次调用，可以指向另一个更小/更快的模型：
+
+```json
+"sanitize": {
+  "enabled": true,
+  "base_url": "http://127.0.0.1:11434/v1",
+  "model": "qwen3:8b"
+}
+```
+
+`base_url` / `model` 留空则复用本地端点。改写调用会关闭思考（`reasoning_effort: "none"`）。
+实测 2B 模型做脱敏不可靠（会漏改/失败），4B~8B 可用；收益主要在省显存和与主模型共存，
+实际耗时通常还是被云端调用主导。
+
 ## 接口
 
 | 接口 | 用途 |
