@@ -1,0 +1,6 @@
+# duo-router has no third-party dependencies.
+# It runs on the Python 3.10+ standard library.
+#
+# The GUI (duo_gui.py) uses tkinter, which ships with the official python.org
+# builds on Windows/macOS. On Linux install it with your package manager
+# (e.g. `sudo apt install python3-tk`).
