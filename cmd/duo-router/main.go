@@ -15,7 +15,7 @@ import (
 	"github.com/C-8H11N/duo-router/internal/config"
 )
 
-const version = "0.2.2"
+const version = "0.2.3"
 
 func defaultConfigPath() string {
 	exe, err := os.Executable()
@@ -93,5 +93,4 @@ func main() {
 		log.Fatalf("server: %v", err)
 	}
 }
-
 

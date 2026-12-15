@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/C-8H11N/duo-router/internal/config"
+	"github.com/C-8H11N/duo-router/internal/redact"
 	"github.com/C-8H11N/duo-router/internal/upstream"
 )
 
@@ -82,13 +83,27 @@ func cloudChat(ctx context.Context, cfg *config.Config, messages []map[string]an
 		tools, toolChoice, cfg.Routing.CloudMinTokens))
 }
 
-// Sanitize asks the local model to rewrite the last user turn so it contains no
-// sensitive targets. It returns the rewritten history and the new prompt.
+// Sanitize rewrites the last user turn so it contains no sensitive targets.
+// Deterministic regex redaction runs first (and again on the model output), so
+// secrets never depend on a small model's judgement. With SkipModel only the
+// rules run, which is instant.
 func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any) ([]map[string]any, string, error) {
 	idx, text := lastUserText(messages)
 	if idx < 0 || strings.TrimSpace(text) == "" {
 		return messages, "", nil
 	}
+
+	regexText := text
+	if cfg.Sanitize.RegexPass {
+		regexText, _ = redact.Redact(text)
+	}
+	if cfg.Sanitize.SkipModel {
+		if strings.TrimSpace(regexText) == strings.TrimSpace(text) {
+			return messages, "", nil
+		}
+		return withLastUser(messages, idx, regexText), regexText, nil
+	}
+
 	instr := cfg.Sanitize.Instruction
 	if strings.TrimSpace(instr) == "" {
 		instr = "Rewrite the request so it contains no sensitive targets; keep the technical intent."
@@ -115,7 +130,7 @@ func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any
 
 	payload := map[string]any{
 		"model":       model,
-		"messages":    []map[string]any{{"role": "user", "content": instr + "\n\n---\n" + text}},
+		"messages":    []map[string]any{{"role": "user", "content": instr + "\n\n---\n" + regexText}},
 		"max_tokens":  1024,
 		"temperature": 0.0,
 	}
@@ -128,8 +143,20 @@ func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any
 		time.Duration(timeout)*time.Second)
 	res := client.Chat(sctx, payload)
 	if res.Err != nil || strings.TrimSpace(res.Content) == "" {
+		if strings.TrimSpace(regexText) != strings.TrimSpace(text) {
+			// Model failed but the rules already removed the secrets.
+			return withLastUser(messages, idx, regexText), regexText, nil
+		}
 		return messages, "", res.Err
 	}
+	rewritten := strings.TrimSpace(res.Content)
+	if cfg.Sanitize.RegexPass {
+		rewritten, _ = redact.Redact(rewritten)
+	}
+	return withLastUser(messages, idx, rewritten), rewritten, nil
+}
+
+func withLastUser(messages []map[string]any, idx int, content string) []map[string]any {
 	out := make([]map[string]any, len(messages))
 	for i, m := range messages {
 		cp := map[string]any{}
@@ -138,8 +165,8 @@ func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any
 		}
 		out[i] = cp
 	}
-	out[idx]["content"] = strings.TrimSpace(res.Content)
-	return out, strings.TrimSpace(res.Content), nil
+	out[idx]["content"] = content
+	return out
 }
 
 func lastUserText(messages []map[string]any) (int, string) {

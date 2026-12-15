@@ -115,6 +115,21 @@ before: 审计 10.20.30.40 上 acme-corp.com 的后台，api_key=sk-abc123def456
 after : 审计 10.0.0.1 上 某公司 的后台，api_key=<REDACTED> ...
 ```
 
+**Two-stage sanitizer.** Every rewrite runs a deterministic **regex pass** first (domains,
+IPs, e-mails, phone/ID numbers, API keys, bearer tokens, cookies, private keys → fixed
+placeholders), then optionally the local model for names/semantic generalisation. This
+makes the common cases instant and independent of the model:
+
+| Setting | Behaviour | Cost |
+|---|---|---|
+| `regex_pass: true` *(default)* | rules run before and after the model | milliseconds |
+| `skip_model: true` | **rules only**, no model call | milliseconds |
+| `skip_model: false` | rules + model rewrite | +2–6 s (main model, thinking off) |
+
+Measured on the same request (cloud-only route): rules-only and rules+model both removed
+every secret; total wall-clock was dominated by the cloud call (~28 s), the rules pass
+added no measurable time.
+
 **Using a smaller rewriter model.** The sanitizer is a separate call, so it can use a
 different (smaller/faster) model than the main local fallback:
 

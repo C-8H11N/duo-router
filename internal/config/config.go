@@ -44,6 +44,10 @@ type Sanitize struct {
 	Model           string `json:"model,omitempty"`
 	APIKey          string `json:"api_key,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RegexPass redacts obvious secrets with rules before the model sees the
+	// prompt. SkipModel skips the model entirely (rules only, instant).
+	RegexPass bool `json:"regex_pass"`
+	SkipModel bool `json:"skip_model,omitempty"`
 }
 
 // UI holds interface preferences.
@@ -94,6 +98,7 @@ func Default() *Config {
 			TimeoutSec:           120,
 			KeepOriginalForLocal: true,
 			ReasoningEffort:      "none",
+			RegexPass:            true,
 		},
 		UI: UI{Language: "zh"},
 	}

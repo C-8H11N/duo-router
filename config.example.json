@@ -43,7 +43,9 @@
     "base_url": "",
     "model": "",
     "api_key": "",
-    "reasoning_effort": "none"
+    "reasoning_effort": "none",
+    "regex_pass": true,
+    "skip_model": false
   },
   "ui": {
     "language": "zh"
