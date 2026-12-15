@@ -2,7 +2,9 @@
 
 **云端优先、被拒绝时自动改用本地模型回答的 LLM 路由代理。**
 
-![截图](gui.png)
+![截图](gui.zh.png)
+
+<sub>中文界面</sub> · <sub>[English UI](gui.png)</sub>
 
 云端模型聪明但有内容审核，本地模型私有、无审核但能力弱一些。`duo-router`
 把两者结合起来：请求先发给云端，云端**拒绝回答 / 返回空 / 报错**时，同一个
@@ -21,7 +23,7 @@ LM Studio、Basalt 等）。
 - **工具调用互通**：OpenAI `tools/tool_calls` 与 Anthropic `tool_use/tool_result` 双向转换
 - **完全可配置**：本地/云端地址、模型、Key、端口，支持配置文件 / 环境变量 / 命令行
 - **纯标准库**：路由器无需 `pip install`；控制台用 tkinter（Python 自带）
-- **图形控制台**：改配置、切模式、启停服务、测试路由
+- **图形控制台**：改配置、切模式、启停服务、测试路由；**中英文界面可随时切换**（记在 `config.json` 的 `ui.language`）
 
 ## 快速开始
 

@@ -4,6 +4,8 @@
 
 ![screenshot](gui.png)
 
+<sub>English UI</sub> · <sub>[中文界面](gui.zh.png)</sub>
+
 Cloud models are smart but filter what they will answer. Local models are private and
 unfiltered but weaker. `duo-router` combines them: send every request to the cloud
 first, and when the cloud refuses (or returns an empty answer / an HTTP error),
@@ -34,7 +36,7 @@ Ollama, llama.cpp, vLLM, LM Studio, Basalt, …).
 - **Tool calling** — OpenAI `tools`/`tool_calls` and Anthropic `tool_use`/`tool_result` are converted both ways, so agents like Claude Code and Cline keep working.
 - **Fully configurable** — local URL/model/key, cloud URL/model/key, host and port; config file, environment variables or CLI flags.
 - **Standard library only** — no `pip install` needed for the router. The GUI uses tkinter (bundled with Python).
-- **Control panel** — tkinter GUI to edit endpoints, switch modes, start/stop the router and run a live routing test.
+- **Control panel** — tkinter GUI to edit endpoints, switch modes, start/stop the router and run a live routing test. **Bilingual UI (English / 中文), switchable at runtime** and remembered in `config.json`.
 
 ## Quick start
 
