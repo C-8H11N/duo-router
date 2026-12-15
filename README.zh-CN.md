@@ -1,59 +1,74 @@
 # duo-router
 
-**云端优先、被拒绝时自动改用本地模型回答的 LLM 路由代理。**
+**云端优先、被拒绝时自动改用本地模型回答的 LLM 路由。**  
+单文件 exe · OpenAI + Anthropic 双协议 · 流式 · 工具调用 · 自带网页控制台。
 
-![截图](gui.zh.png)
+[![build](https://github.com/C-8H11N/duo-router/actions/workflows/build.yml/badge.svg)](https://github.com/C-8H11N/duo-router/actions/workflows/build.yml)
 
-<sub>中文界面</sub> · <sub>[English UI](gui.png)</sub>
+![网页控制台](webui.zh.png)
 
-云端模型聪明但有内容审核，本地模型私有、无审核但能力弱一些。`duo-router`
-把两者结合起来：请求先发给云端，云端**拒绝回答 / 返回空 / 报错**时，同一个
-请求会自动改用你的本地模型回答，客户端无感知。
+<sub>中文界面</sub> · <sub>[English panel](webui.png)</sub>
 
-支持 **OpenAI**（`/v1/chat/completions`）和 **Anthropic**（`/v1/messages`）
-两种协议，支持**流式**和**工具调用**；两侧后端只要兼容 OpenAI 格式即可
-（DeepSeek、OpenAI、OpenRouter、硅基流动、Ollama、llama.cpp、vLLM、
-LM Studio、Basalt 等）。
+## 它解决什么问题
 
-## 特性
+云端模型聪明但有内容审核，本地模型私有、无审核但弱一些。`duo-router` 把请求先发给
+云端，云端**拒绝 / 返回空 / 报错**时自动改用本地模型回答——同一个请求、同一个接口，
+客户端无感知。
 
-- **按拒答自动降级**：关键词检测 + 空回答 + HTTP 错误三种兜底
-- **四种路由模式**：`auto`（云端→本地）、`local_first`、`local_only`、`cloud_only`
-- **双协议**：OpenAI Chat Completions 与 Anthropic Messages，均带流式 SSE
-- **工具调用互通**：OpenAI `tools/tool_calls` 与 Anthropic `tool_use/tool_result` 双向转换
-- **完全可配置**：本地/云端地址、模型、Key、端口，支持配置文件 / 环境变量 / 命令行
-- **纯标准库**：路由器无需 `pip install`；控制台用 tkinter（Python 自带）
-- **图形控制台**：改配置、切模式、启停服务、测试路由；**中英文界面可随时切换**（记在 `config.json` 的 `ui.language`）
+另外提供可选的**提示词脱敏**：请求发给云端之前，先让本地模型把它改写成不含敏感目标的
+版本；如果云端仍然拒绝，回退本地时使用的是原始请求。
 
-## 快速开始
-
-```bash
-git clone https://github.com/<you>/duo-router.git
-cd duo-router
-cp config.example.json config.json     # 修改地址和 Key
-python duo_router.py --config config.json
+```
+客户端 ──▶ duo-router :8095
+             1.（可选）本地模型改写提示词          ──▶ 本地端点
+             2. 问云端                            ──▶ 云端端点
+             3. 拒答 / 空 / 报错？改问本地模型     ──▶ 本地端点
+             4. 返回合并后的答案
 ```
 
-默认监听 `http://127.0.0.1:8095`。控制台：`python duo_gui.py`。
+## 下载与运行
+
+从 [Releases](https://github.com/C-8H11N/duo-router/releases) 下载对应平台的文件：
+
+| 平台 | 文件 |
+|---|---|
+| Windows x64 | `duo-router-windows-amd64.exe` |
+| Windows arm64 | `duo-router-windows-arm64.exe` |
+| Linux / macOS | `duo-router-linux-*` / `duo-router-darwin-*` |
+
+双击（或运行）即可。第一次启动会在 exe 旁边生成 `config.json`，然后打开
+**<http://127.0.0.1:8095/>** 就是控制台。
 
 ```bash
-curl http://127.0.0.1:8095/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{"model":"duo","messages":[{"role":"user","content":"你好"}],"stream":false}'
+duo-router --config config.json --port 8095
 ```
+
+命令行参数：`--config`、`--host`、`--port`、`--mode`、`--version`。
+
+## 网页控制台
+
+- 实时状态：路由 / 本地模型 / 云端
+- 切换路由模式（保存为默认）
+- 编辑两侧的 Base URL、模型、Key 和监听端口
+- 开关「提示词脱敏」并编辑脱敏指令
+- 内置路由测试：显示**谁回答的、耗时、降级原因**
+- 中英文切换、深色/浅色主题
+- 常用 Agent 的接入地址一览
 
 ## 配置
 
 | 字段 | 说明 |
 |---|---|
-| `server.host` / `server.port` | 监听地址与端口 |
-| `server.default_mode` | 默认路由模式 |
-| `local.base_url` / `local.model` / `local.api_key` | 本地模型（任意 OpenAI 兼容端点） |
-| `cloud.base_url` / `cloud.model` / `cloud.api_key` | 云端模型（任意 OpenAI 兼容端点） |
-| `routing.refusal_patterns` | 判定“拒答”的关键词列表 |
-| `routing.fallback_on_empty` / `fallback_on_http_error` | 空回答 / 报错是否降级 |
-| `routing.cloud_min_tokens` | 云端最小 max_tokens（推理模型思考会吃 token） |
-| `routing.timeout_cloud_sec` / `timeout_local_sec` | 两侧超时 |
+| `server.host` / `server.port` | 监听地址和端口（默认 `127.0.0.1:8095`） |
+| `server.default_mode` | `auto` / `local_first` / `local_only` / `cloud_only` |
+| `local.base_url` / `local.model` / `local.api_key` | 任意 OpenAI 兼容的本地服务（Ollama、llama.cpp、vLLM、LM Studio、Basalt…） |
+| `cloud.base_url` / `cloud.model` / `cloud.api_key` | 任意 OpenAI 兼容的云端 API（DeepSeek、OpenAI、OpenRouter、硅基流动…） |
+| `routing.refusal_patterns` | 判定“拒答”的关键词 |
+| `routing.fallback_on_empty` / `fallback_on_http_error` | 空回答 / 报错是否也降级 |
+| `routing.cloud_min_tokens` | 云端最小 max_tokens（推理模型思考要留空间） |
+| `sanitize.enabled` | 发给云端前先用本地模型改写提示词 |
+| `sanitize.instruction` | 改写指令（可完全自定义） |
+| `ui.language` | `zh` 或 `en` |
 
 环境变量覆盖：`DUO_HOST`、`DUO_PORT`、`DUO_MODE`、`DUO_LOCAL_BASE`、
 `DUO_LOCAL_MODEL`、`DUO_LOCAL_KEY`、`DUO_CLOUD_BASE`、`DUO_CLOUD_MODEL`、
@@ -68,42 +83,65 @@ curl http://127.0.0.1:8095/v1/chat/completions \
 | `local_only` | 只用本地（敏感数据用这个） |
 | `cloud_only` | 只用云端 |
 
-客户端可以在请求体里加 `"duo_mode": "local_only"` 单次覆盖。
+单次请求覆盖：请求体加 `"duo_mode": "local_only"`，或模型名用 `duo-local` / `duo-cloud`。
+
+## 提示词脱敏（可选）
+
+在控制台勾选或设 `sanitize.enabled: true`。之后每个发往云端的请求，都会先由**本地模型**
+按你的指令改写最后一条用户消息（默认把域名改成 `example.com`、IP 改成 `10.0.0.1`、
+公司/人名改成占位符）。云端拿到的是改写后的版本；云端拒答时，本地回退用的仍是原始请求。
+响应里有 `duo.sanitized`，控制台会显示实际发给云端的提示词。
 
 ## 接口
 
-| 接口 | 说明 |
+| 接口 | 用途 |
 |---|---|
-| `POST /v1/chat/completions` | OpenAI 兼容，`stream: true` 走 SSE |
+| `POST /v1/chat/completions` | OpenAI 兼容（支持流式） |
 | `POST /v1/messages` | Anthropic 兼容（Claude Code / Anthropic SDK） |
 | `GET /v1/models` | 返回 `duo`、`duo-local`、`duo-cloud` |
 | `GET /api/status` | 当前模式、端点、本地健康状态 |
-| `POST /api/config` | 热更新配置并持久化 |
-| `POST /api/test` | 测试一次路由，返回谁回答、耗时 |
+| `GET/POST /api/config` | 读取 / 更新并持久化配置 |
+| `POST /api/test` | 测试一次路由，返回谁回答、耗时、原因 |
 | `GET /health` | 存活探测 |
+| `GET /` | 网页控制台 |
 
-**流式说明**：`local_only`/`cloud_only` 是真·逐 token 转发；`auto`/`local_first`
-需要先拿到完整回答才能判断是否降级，因此先缓冲再以 SSE 回放（客户端仍是流式，只是首字延迟一次生成时间）。
+**流式说明**：`local_only`/`cloud_only` 是逐 token 转发；`auto`/`local_first` 需要先拿到
+完整回答才能判断是否降级，因此先缓冲再以 SSE 回放（仍是流式，只是首字延迟一次生成时间）。
 
 ## 接入 Agent
 
-见 [`docs/agents.md`](docs/agents.md)，包含 Cline/Roo Code、Continue、Codex CLI、
-Claude Code、Cherry Studio、Open WebUI 等配置。
-
-要点：客户端地址填 `http://127.0.0.1:8095/v1`，模型名 `duo`，Key 随便；
+客户端地址填 `http://127.0.0.1:8095/v1`，模型名 `duo`，API Key 随便；
 Claude Code 用 `ANTHROPIC_BASE_URL=http://127.0.0.1:8095`。
 
-## 限制
+Cline/Roo Code、Continue、Codex CLI、Claude Code、Cherry Studio、各类 SDK 的配置模板见
+[`docs/agents.md`](docs/agents.md)。
 
-- 拒答检测是关键词启发式，按需调整 `refusal_patterns`
-- `auto` 模式下流式为“缓冲后回放”
-- 无多轮状态，历史由客户端维护
+## 从源码构建
+
+```bash
+git clone https://github.com/C-8H11N/duo-router.git
+cd duo-router
+go build -trimpath -ldflags "-s -w" -o duo-router ./cmd/duo-router
+go test ./...
+```
+
+GitHub Actions 会自动交叉编译 Windows/Linux/macOS（amd64 + arm64），并在打 `v*` tag 时
+把二进制附到 Release 上。
+
+## Python 版本（旧版）
+
+仓库里仍保留最初的 Python 实现（`duo_router.py`）和 Tkinter 控制台（`duo_gui.py`），
+逻辑相同，适合改着玩；**推荐分发和上文档的是 Go 二进制**。
 
 ## 安全与合规
 
-本工具用于**授权范围内**的安全研究等合法场景，避免被过宽的云端审核误伤。
-本地模型输出无过滤，请自行承担使用责任，并遵守所在地法律法规。
+本工具用于**授权范围内**的安全研究等合法场景，避免被过宽的云端审核误伤。请只测试你有
+权限的资产，并遵守所在地法律法规。本地模型输出无过滤，责任自负。
 
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。
+
+---
+
+[English README](README.md)

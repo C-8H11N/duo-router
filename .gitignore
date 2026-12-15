@@ -16,3 +16,5 @@ Thumbs.db
 
 # local test artifacts
 tests/out/
+dist/
+*.exe

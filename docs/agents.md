@@ -96,3 +96,11 @@ print(msg.content[0].text)
 - `duo-local` → always the local model (sensitive data)
 - `duo-cloud` → always the cloud model (no fallback)
 - or send `"duo_mode": "local_only"` / `"cloud_only"` in the request body.
+## Notes
+
+- The Go binary serves the control panel at `http://127.0.0.1:8095/`; the API base URL is
+  `http://127.0.0.1:8095/v1` (OpenAI) or `http://127.0.0.1:8095` (Anthropic).
+- Prompt sanitizing is transparent to clients: it happens inside the router before the
+  cloud call. Turn it on in the panel or set `sanitize.enabled: true` in `config.json`.
+- To force one side regardless of the default mode, send `"duo_mode": "local_only"` /
+  `"cloud_only"` in the request body, or use the model ids `duo-local` / `duo-cloud`.

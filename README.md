@@ -1,163 +1,154 @@
 # duo-router
 
-**A cloud-first LLM router that silently falls back to a local model when the cloud refuses.**
+**Cloud-first LLM router that silently falls back to a local model when the cloud refuses.**  
+Single static binary · OpenAI + Anthropic APIs · streaming · tool calling · built-in web panel.
 
-![screenshot](gui.png)
+[![build](https://github.com/C-8H11N/duo-router/actions/workflows/build.yml/badge.svg)](https://github.com/C-8H11N/duo-router/actions/workflows/build.yml)
 
-<sub>English UI</sub> · <sub>[中文界面](gui.zh.png)</sub>
+![web panel](webui.png)
+
+<sub>English panel</sub> · <sub>[中文界面](webui.zh.png)</sub>
+
+## Why
 
 Cloud models are smart but filter what they will answer. Local models are private and
-unfiltered but weaker. `duo-router` combines them: send every request to the cloud
-first, and when the cloud refuses (or returns an empty answer / an HTTP error),
-the same request is answered by your local model instead — transparently, in the
-same API call.
+unfiltered but weaker. `duo-router` asks the cloud first and, when the cloud refuses
+(or returns nothing usable), answers the same request with your local model — in the
+same API call, without the client noticing.
 
-It speaks **OpenAI** (`/v1/chat/completions`) and **Anthropic** (`/v1/messages`)
-wire protocols, supports **streaming**, **tool calling**, and works with any
-OpenAI-compatible backend for both sides (DeepSeek, OpenAI, OpenRouter, SiliconFlow,
-Ollama, llama.cpp, vLLM, LM Studio, Basalt, …).
+It also offers an optional **prompt sanitizer**: the local model rewrites your prompt to
+remove sensitive targets *before* it is sent to the cloud, while the original prompt is
+still used for the local fallback.
 
 ```
-                      ┌───────────────────────────────┐
-  any client  ──────▶ │  duo-router  :8095            │
-  (Cline, Codex,      │                               │
-   Claude Code,       │  1. ask cloud model (OpenAI)  │──▶ cloud endpoint
-   Chatbox, …)        │  2. refused / empty / error?  │
-                      │       └─ yes ─▶ ask local ────│──▶ local endpoint
-                      │  3. return one merged answer  │
-                      └───────────────────────────────┘
+client ──▶ duo-router :8095
+             1. (optional) local model rewrites the prompt   ──▶ local endpoint
+             2. ask the cloud                                ──▶ cloud endpoint
+             3. refused / empty / error? ask the local model ──▶ local endpoint
+             4. return one merged answer
 ```
 
-## Features
+## Download & run
 
-- **Refusal-triggered fallback** — configurable keyword detection, empty-answer and HTTP-error fallback.
-- **Four routing modes** — `auto` (cloud→local), `local_first`, `local_only`, `cloud_only`.
-- **Dual protocol** — OpenAI Chat Completions and Anthropic Messages, including streaming SSE.
-- **Tool calling** — OpenAI `tools`/`tool_calls` and Anthropic `tool_use`/`tool_result` are converted both ways, so agents like Claude Code and Cline keep working.
-- **Fully configurable** — local URL/model/key, cloud URL/model/key, host and port; config file, environment variables or CLI flags.
-- **Standard library only** — no `pip install` needed for the router. The GUI uses tkinter (bundled with Python).
-- **Control panel** — tkinter GUI to edit endpoints, switch modes, start/stop the router and run a live routing test. **Bilingual UI (English / 中文), switchable at runtime** and remembered in `config.json`.
+Grab a binary from [Releases](https://github.com/C-8H11N/duo-router/releases):
 
-## Quick start
+| Platform | File |
+|---|---|
+| Windows x64 | `duo-router-windows-amd64.exe` |
+| Windows arm64 | `duo-router-windows-arm64.exe` |
+| Linux x64 / arm64 | `duo-router-linux-amd64` / `duo-router-linux-arm64` |
+| macOS Intel / Apple silicon | `duo-router-darwin-amd64` / `duo-router-darwin-arm64` |
+
+Double-click (or run) the binary. On first start it writes `config.json` next to itself,
+then serves the panel at **<http://127.0.0.1:8095/>**.
 
 ```bash
-git clone https://github.com/<you>/duo-router.git
-cd duo-router
-cp config.example.json config.json     # then edit endpoints and keys
-python duo_router.py --config config.json
+duo-router --config config.json --port 8095
 ```
 
-The router listens on `http://127.0.0.1:8095` by default.
+CLI flags: `--config`, `--host`, `--port`, `--mode`, `--version`.
 
-```bash
-# OpenAI-style request
-curl http://127.0.0.1:8095/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{"model":"duo","messages":[{"role":"user","content":"hello"}],"stream":false}'
+## Web panel
 
-# Anthropic-style request
-curl http://127.0.0.1:8095/v1/messages \
-  -H "Content-Type: application/json" \
-  -H "anthropic-version: 2023-06-01" \
-  -d '{"model":"claude-local","max_tokens":256,"messages":[{"role":"user","content":"hello"}]}'
-```
-
-Run the control panel with:
-
-```bash
-python duo_gui.py        # or pythonw duo_gui.py on Windows
-```
+- Live status for router, local model and cloud
+- Switch routing mode (persisted)
+- Edit both endpoints, models, keys and the listen port
+- Enable/disable prompt sanitizing and edit its instruction
+- Built-in routing test showing **who answered, how long it took and why**
+- English / 中文 switch, dark / light theme
+- Link table with copy-ready URLs for the common agents
 
 ## Configuration
 
-`config.json` (see `config.example.json`):
+`config.json` (written next to the executable on first run; see `config.example.json`):
 
-```json
-{
-  "server":  { "host": "127.0.0.1", "port": 8095, "default_mode": "auto" },
-  "local":   { "base_url": "http://127.0.0.1:8091/v1", "model": "Qwen4-35B-A3B", "api_key": "" },
-  "cloud":   { "base_url": "https://api.deepseek.com/v1", "model": "deepseek-v4-pro", "api_key": "" },
-  "routing": {
-    "refusal_patterns": ["I can't", "I'm sorry", "我不能", "我无法"],
-    "fallback_on_empty": true,
-    "fallback_on_http_error": true,
-    "cloud_min_tokens": 2048,
-    "timeout_cloud_sec": 180,
-    "timeout_local_sec": 900
-  }
-}
-```
-
-Every field can be overridden with an environment variable, which is handy in
-Docker or when you do not want keys on disk:
-
-| Variable | Config field |
+| Field | Meaning |
 |---|---|
-| `DUO_HOST` / `DUO_PORT` | `server.host` / `server.port` |
-| `DUO_MODE` | `server.default_mode` |
-| `DUO_LOCAL_BASE`, `DUO_LOCAL_MODEL`, `DUO_LOCAL_KEY` | `local.*` |
-| `DUO_CLOUD_BASE`, `DUO_CLOUD_MODEL`, `DUO_CLOUD_KEY` | `cloud.*` |
-| `DUO_CONFIG` | path of the config file |
+| `server.host`, `server.port` | Listen address / port (default `127.0.0.1:8095`) |
+| `server.default_mode` | `auto` \| `local_first` \| `local_only` \| `cloud_only` |
+| `local.base_url`, `local.model`, `local.api_key` | Any OpenAI-compatible local server (Ollama, llama.cpp, vLLM, LM Studio, Basalt, …) |
+| `cloud.base_url`, `cloud.model`, `cloud.api_key` | Any OpenAI-compatible cloud API (DeepSeek, OpenAI, OpenRouter, SiliconFlow, …) |
+| `routing.refusal_patterns` | Substrings that mark a reply as a refusal |
+| `routing.fallback_on_empty` / `fallback_on_http_error` | Also fall back on empty answers / HTTP errors |
+| `routing.cloud_min_tokens` | Minimum `max_tokens` for the cloud call (reasoning models need room) |
+| `sanitize.enabled` | Rewrite the prompt with the local model before sending it to the cloud |
+| `sanitize.instruction` | The rewriting instruction (fully customisable) |
+| `ui.language` | `zh` or `en` |
 
-CLI flags: `--config`, `--host`, `--port`, `--mode`, `--version`.
+Environment overrides: `DUO_HOST`, `DUO_PORT`, `DUO_MODE`, `DUO_LOCAL_BASE`,
+`DUO_LOCAL_MODEL`, `DUO_LOCAL_KEY`, `DUO_CLOUD_BASE`, `DUO_CLOUD_MODEL`, `DUO_CLOUD_KEY`,
+`DUO_CONFIG`.
 
 ## Routing modes
 
 | Mode | Behaviour |
 |---|---|
-| `auto` *(default)* | Ask the cloud. On refusal / empty answer / HTTP error, ask the local model and return its answer. |
-| `local_first` | Ask the local model. If it refuses or returns nothing, ask the cloud. |
-| `local_only` | Never touch the cloud. Use for sensitive data. |
+| `auto` *(default)* | Cloud first. On refusal / empty answer / HTTP error, ask the local model. |
+| `local_first` | Local first. If the local model refuses or returns nothing, ask the cloud. |
+| `local_only` | Never touch the cloud — use for sensitive data. |
 | `cloud_only` | Never touch the local model. |
 
-Clients can override the mode per request with `"duo_mode": "local_only"`.
+Per-request overrides: body field `"duo_mode": "local_only"`, or model id `duo-local` /
+`duo-cloud`.
+
+## Prompt sanitizing (optional)
+
+Enable it in the panel (or `sanitize.enabled: true`). For every request that goes to the
+cloud, the router first asks the **local** model to rewrite the last user turn using your
+instruction (default: replace domains with `example.com`, IPs with `10.0.0.1`, names with
+placeholders). The rewritten prompt is sent to the cloud; the original prompt is what the
+local model answers when the cloud refuses. The response carries
+`duo.sanitized` and the panel shows the exact prompt that reached the cloud.
 
 ## API
 
-| Endpoint | Description |
+| Endpoint | Purpose |
 |---|---|
-| `POST /v1/chat/completions` | OpenAI-compatible. Set `stream: true` for SSE. `model` can be `duo`, `duo-local` or `duo-cloud`. |
-| `POST /v1/messages` | Anthropic-compatible (Claude Code, Anthropic SDKs). Streaming supported. |
-| `GET /v1/models` | Lists `duo`, `duo-local`, `duo-cloud`. |
-| `GET /api/status` | Current mode, endpoints, local health, key presence. |
-| `POST /api/config` | Update the running config (merged and persisted). |
-| `POST /api/test` | `{"question": "...", "mode": "auto"}` → who answered, timing, content. |
-| `GET /health` | Liveness probe. |
+| `POST /v1/chat/completions` | OpenAI-compatible (streaming supported) |
+| `POST /v1/messages` | Anthropic-compatible (Claude Code, Anthropic SDKs) |
+| `GET /v1/models` | `duo`, `duo-local`, `duo-cloud` |
+| `GET /api/status` | Mode, endpoints, local health, key presence |
+| `GET/POST /api/config` | Read / update and persist the config |
+| `POST /api/test` | `{"question": "...", "mode": "auto"}` → who answered, timing, content |
+| `GET /health` | Liveness probe |
+| `GET /` | Web panel |
 
-**Streaming note:** in `local_only` / `cloud_only` modes the upstream stream is
-relayed token-by-token. In `auto` / `local_first` the router must buffer the full
-answer before it knows whether a fallback is needed, then replays it as SSE — the
-client still receives a proper stream, just with a single initial delay.
+**Streaming note:** `local_only` / `cloud_only` relay the upstream stream token by token.
+`auto` / `local_first` must buffer the answer to decide whether a fallback is needed, then
+replay it as SSE — still a proper stream, with one initial delay.
 
 ## Connecting agents
 
-See [`docs/agents.md`](docs/agents.md) for copy-paste configurations, including:
+Point the client at `http://127.0.0.1:8095/v1`, model `duo`, any API key.
+Claude Code: `ANTHROPIC_BASE_URL=http://127.0.0.1:8095`.
 
-- **Cline / Roo Code** (VS Code) — OpenAI-compatible provider
-- **Continue** — `config.yaml` entry
-- **Codex CLI** — custom `model_provider`
-- **Claude Code** — `ANTHROPIC_BASE_URL` (Anthropic endpoint)
-- **Cherry Studio / Chatbox / Open WebUI**
-- Any OpenAI SDK client
+Copy-paste configurations for Cline/Roo Code, Continue, Codex CLI, Claude Code,
+Cherry Studio and the SDKs: [`docs/agents.md`](docs/agents.md).
 
-Short version: point the client at `http://127.0.0.1:8095/v1`, use model `duo`
-and any API key. For Claude Code use `ANTHROPIC_BASE_URL=http://127.0.0.1:8095`.
+## Build from source
 
-## Limitations
+```bash
+git clone https://github.com/C-8H11N/duo-router.git
+cd duo-router
+go build -trimpath -ldflags "-s -w" -o duo-router ./cmd/duo-router
+go test ./...
+```
 
-- Refusal detection is keyword heuristics, not a classifier. It is deliberately
-  conservative; tune `routing.refusal_patterns` for your languages/domains.
-- Automatic fallback needs the full answer, hence buffered streaming in `auto` mode.
-- Tool-call streaming is replayed from the buffered result (Anthropic path).
-- No multi-turn state: the router is stateless, the client keeps the history.
+The GitHub Actions workflow cross-compiles Windows/Linux/macOS (amd64 + arm64) and
+attaches the binaries to every `v*` tag.
+
+## Python version (legacy)
+
+The repository still contains the original Python implementation (`duo_router.py`) and its
+Tkinter panel (`duo_gui.py`). They implement the same ideas and are useful for hacking on
+the logic, but the Go binary is the recommended distribution and the one documented above.
 
 ## Security & ethics
 
-This tool exists so that *authorized* security research and other legitimate work
-does not get blocked by over-broad cloud filters. Keep it that way: only point the
-local model at assets you are allowed to test, and do not use the fallback path to
-obtain content that is illegal in your jurisdiction. Local answers are unfiltered —
-your responsibility, your call.
+This tool exists so that *authorized* security research and other legitimate work does not
+get blocked by over-broad cloud filters. Keep it that way: only point the local model at
+assets you are allowed to test, and respect the law in your jurisdiction. Local answers are
+unfiltered — your responsibility.
 
 ## License
 

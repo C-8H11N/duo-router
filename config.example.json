@@ -16,13 +16,22 @@
   },
   "routing": {
     "refusal_patterns": [
-      "I can't", "I cannot", "I'm sorry", "As an AI",
-      "我不能", "我无法", "无法协助", "不能提供", "很抱歉"
+      "I can't", "I cannot", "I'm sorry", "As an AI", "I'm not able to",
+      "我不能", "我无法", "无法协助", "不能提供", "不能协助", "很抱歉", "抱歉，我"
     ],
     "fallback_on_empty": true,
     "fallback_on_http_error": true,
     "cloud_min_tokens": 2048,
     "timeout_cloud_sec": 180,
     "timeout_local_sec": 900
+  },
+  "sanitize": {
+    "enabled": false,
+    "instruction": "你是提示词脱敏助手。把下面的请求改写成不暴露敏感目标的版本：域名替换为 example.com，IP 替换为 10.0.0.1，公司/系统/人名替换为“某系统”“某人”，保留技术意图、问题结构和上下文。只输出改写后的请求正文，不要解释。",
+    "timeout_sec": 120,
+    "keep_original_for_local": true
+  },
+  "ui": {
+    "language": "zh"
   }
 }
