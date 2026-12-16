@@ -52,6 +52,8 @@ CLI flags: `--config`, `--host`, `--port`, `--mode`, `--version`.
 
 - Live status for router, local model and cloud
 - Switch routing mode (persisted)
+- **Service controls**: buttons that run local commands from `config.controls` (start/stop
+  your engines, launcher scripts, …) and show their output
 - Edit both endpoints, models, keys and the listen port
 - Enable/disable prompt sanitizing and edit its instruction
 - Built-in routing test showing **who answered, how long it took and why**
@@ -145,6 +147,24 @@ Leave `base_url` / `model` empty to reuse the local endpoint. Thinking is disabl
 rewrite (`reasoning_effort: "none"`) so a reasoning model does not spend tokens on it. In
 practice a 2B model is too weak to sanitize reliably; 4B–8B works, and the gain is mostly
 VRAM/coexistence rather than wall-clock (the cloud call usually dominates).
+
+## Service controls
+
+Add buttons to the panel by listing commands in `config.json`. They run through
+`cmd /c` on the router host, so keep the panel bound to `127.0.0.1`:
+
+```json
+"controls": [
+  { "id": "start-local", "label": "Start local model",
+    "command": "powershell -NoProfile -ExecutionPolicy Bypass -File D:\\AIapps\\Basalt\\start-basalt.ps1",
+    "timeout_sec": 60 },
+  { "id": "stop-local", "label": "Stop local model",
+    "command": "powershell -NoProfile -ExecutionPolicy Bypass -File D:\\AIapps\\Basalt\\stop-basalt.ps1" }
+]
+```
+
+Long-running servers should be started by a helper script that detaches
+(`Start-Process ... -WindowStyle Hidden`), so the button returns immediately.
 
 ## API
 

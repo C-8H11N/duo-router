@@ -55,14 +55,24 @@ type UI struct {
 	Language string `json:"language"`
 }
 
+// Control is a button in the panel that runs a local command.
+type Control struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	Command    string `json:"command"`
+	Workdir    string `json:"workdir,omitempty"`
+	TimeoutSec int    `json:"timeout_sec,omitempty"`
+}
+
 // Config is the whole document.
 type Config struct {
-	Server   Server   `json:"server"`
-	Local    Endpoint `json:"local"`
-	Cloud    Endpoint `json:"cloud"`
-	Routing  Routing  `json:"routing"`
-	Sanitize Sanitize `json:"sanitize"`
-	UI       UI       `json:"ui"`
+	Server   Server    `json:"server"`
+	Local    Endpoint  `json:"local"`
+	Cloud    Endpoint  `json:"cloud"`
+	Routing  Routing   `json:"routing"`
+	Sanitize Sanitize  `json:"sanitize"`
+	UI       UI        `json:"ui"`
+	Controls []Control `json:"controls,omitempty"`
 }
 
 // Default returns the built-in defaults.

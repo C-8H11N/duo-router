@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -37,6 +38,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/test", s.handleTest)
+	mux.HandleFunc("/api/controls", s.handleControls)
+	mux.HandleFunc("/api/control", s.handleControls)
 	mux.HandleFunc("/v1/models", s.handleModels)
 	mux.HandleFunc("/v1/chat/completions", s.handleOpenAI)
 	mux.HandleFunc("/chat/completions", s.handleOpenAI)
@@ -155,6 +158,60 @@ func renderReason(r string) string {
 	return r
 }
 
+// handleControls lists the panel buttons (GET /api/controls) or runs one of
+// them (POST /api/control {"id": "..."}). Commands come from the config file.
+func (s *Server) handleControls(w http.ResponseWriter, r *http.Request) {
+	cfg := s.Store.Get()
+	if r.Method == http.MethodGet {
+		if cfg.Controls == nil {
+			cfg.Controls = []config.Control{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"controls": cfg.Controls})
+		return
+	}
+	body := readBody(r)
+	id, _ := body["id"].(string)
+	var target *config.Control
+	for i := range cfg.Controls {
+		if cfg.Controls[i].ID == id {
+			target = &cfg.Controls[i]
+			break
+		}
+	}
+	if target == nil || strings.TrimSpace(target.Command) == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "unknown control: " + id})
+		return
+	}
+	timeout := target.TimeoutSec
+	if timeout <= 0 {
+		timeout = 180
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "cmd", "/c", target.Command)
+	if target.Workdir != "" {
+		cmd.Dir = target.Workdir
+	}
+	out, err := cmd.CombinedOutput()
+	exitCode := 0
+	if err != nil {
+		exitCode = -1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			exitCode = ee.ExitCode()
+		}
+	}
+	output := string(out)
+	if len(output) > 4000 {
+		output = output[:4000] + "…"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        err == nil,
+		"exit_code": exitCode,
+		"output":    output,
+	})
+}
+
 // ---------------- OpenAI ----------------
 
 type openAIRequest struct {
@@ -250,18 +307,21 @@ func (s *Server) handleOpenAI(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	base := map[string]any{"id": "chatcmpl-" + randomID(), "object": "chat.completion.chunk",
 		"created": time.Now().Unix(), "model": model}
-	sendDelta := func(delta map[string]any, finish any) {
+	sendDelta := func(delta map[string]any, finish any, extra map[string]any) {
 		chunk := map[string]any{}
 		for k, v := range base {
 			chunk[k] = v
 		}
 		chunk["choices"] = []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}
+		for k, v := range extra {
+			chunk[k] = v
+		}
 		writeSSE(w, chunk)
 		flusher.Flush()
 	}
-	sendDelta(map[string]any{"role": "assistant", "content": ""}, nil)
+	sendDelta(map[string]any{"role": "assistant", "content": ""}, nil, nil)
 	for _, part := range chunkString(res.Content, 40) {
-		sendDelta(map[string]any{"content": part}, nil)
+		sendDelta(map[string]any{"content": part}, nil, nil)
 	}
 	if len(res.ToolCalls) > 0 {
 		var calls []any
@@ -271,9 +331,13 @@ func (s *Server) handleOpenAI(w http.ResponseWriter, r *http.Request) {
 				"function": map[string]any{"name": tc.Function.Name, "arguments": tc.Function.Arguments},
 			})
 		}
-		sendDelta(map[string]any{"tool_calls": calls}, nil)
+		sendDelta(map[string]any{"tool_calls": calls}, nil, nil)
 	}
-	sendDelta(map[string]any{}, "stop")
+	sendDelta(map[string]any{}, "stop", map[string]any{"duo": map[string]any{
+		"answered_by": res.By, "mode": mode,
+		"fallback_reason": renderReason(res.Reason),
+		"sanitized":       res.Sanitized, "sanitize_hits": res.SanitizeHits,
+	}})
 	_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	flusher.Flush()
 }
@@ -314,11 +378,24 @@ func (s *Server) streamPassthrough(w http.ResponseWriter, r *http.Request, cfg *
 		if line == "" {
 			continue
 		}
+		if strings.HasPrefix(line, "data: [DONE]") {
+			continue // replace the upstream terminator with ours, after the duo chunk
+		}
 		_, _ = w.Write([]byte(line + "\n\n"))
 		if flusher != nil {
 			flusher.Flush()
 		}
 	}
+	answeredBy := "local"
+	if mode == "cloud_only" {
+		answeredBy = "cloud"
+	}
+	meta := map[string]any{"id": "chatcmpl-" + randomID(), "object": "chat.completion.chunk",
+		"created": time.Now().Unix(), "model": endpoint.Model,
+		"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}},
+		"duo":     map[string]any{"answered_by": answeredBy, "mode": mode},
+	}
+	writeSSE(w, meta)
 	_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	if flusher != nil {
 		flusher.Flush()

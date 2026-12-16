@@ -124,6 +124,12 @@ table.agents th{color:var(--dim);font-weight:600}
     </div>
 
     <div class="card">
+      <h2 data-i18n="controlsTitle">服务控制</h2>
+      <div class="row" id="controls"></div>
+      <div class="hint" data-i18n="controlsHint">按钮来自 config.json 的 controls 字段，点击后在本机执行对应命令。</div>
+    </div>
+
+    <div class="card">
       <h2 data-i18n="endpointsTitle">端点配置</h2>
       <div class="grid2">
         <div>
@@ -190,7 +196,8 @@ const I18N = {
     sanitizePreset:"脱敏预设", presetGeneral:"通用（推荐）", presetStrict:"严格（高敏环境）", presetMinimal:"最小改动", presetCustom:"自定义",
     sanBase:"脱敏模型 Base URL（留空=本地端点）", sanModel:"脱敏模型（留空=本地模型）", sanSkipModel:"只做规则脱敏（不调用模型，秒级）",
     sanitizeInstr:"脱敏指令", sanitizeHint:"开启后，用户请求会先发给本地模型改写成不含敏感目标的版本，再发送云端；云端拒答时仍用原始请求回退本地。",
-    endpointsTitle:"端点配置", host:"监听地址", port:"端口", localBase:"本地 Base URL",
+    endpointsTitle:"端点配置", controlsTitle:"服务控制",
+    controlsHint:"按钮来自 config.json 的 controls 字段，点击后在本机执行对应命令。", host:"监听地址", port:"端口", localBase:"本地 Base URL",
     localModel:"本地模型", localKey:"本地 API Key", cloudBase:"云端 Base URL",
     cloudModel:"云端模型", cloudKey:"云端 API Key", keysHint:"Key 只保存在本机 config.json，不会上传。",
     save:"保存配置", testTitle:"路由测试", send:"发送", agentsTitle:"接入 Agent",
@@ -206,7 +213,8 @@ const I18N = {
     presetGeneral:"General (recommended)", presetStrict:"Strict (high sensitivity)", presetMinimal:"Minimal edits", presetCustom:"Custom",
     sanBase:"Sanitizer base URL (blank = local endpoint)", sanModel:"Sanitizer model (blank = local model)", sanSkipModel:"Rules only (no model call, instant)", sanitizeInstr:"Sanitizing instruction",
     sanitizeHint:"When enabled, the request is first rewritten by the local model to remove sensitive targets, then sent to the cloud. If the cloud refuses, the original request is answered locally.",
-    endpointsTitle:"Endpoints", host:"Host", port:"Port", localBase:"Local base URL",
+    endpointsTitle:"Endpoints", controlsTitle:"Service controls",
+    controlsHint:"Buttons come from the controls field of config.json and run local commands.", host:"Host", port:"Port", localBase:"Local base URL",
     localModel:"Local model", localKey:"Local API key", cloudBase:"Cloud base URL",
     cloudModel:"Cloud model", cloudKey:"Cloud API key", keysHint:"Keys stay in your local config.json.",
     save:"Save config", testTitle:"Routing test", send:"Send", agentsTitle:"Connect an agent",
@@ -365,8 +373,32 @@ $("#san-instr").addEventListener("input", () => {
   $("#san-preset").value = hit ? hit[0] : "custom";
 });
 
+async function loadControls(){
+  try{
+    const r = await api("/api/controls");
+    const box = $("#controls"); box.innerHTML = "";
+    (r.controls || []).forEach(c => {
+      const b = document.createElement("button");
+      b.className = "ghost"; b.textContent = c.label || c.id;
+      b.onclick = async () => {
+        b.disabled = true;
+        log("[control] " + b.textContent + " ...");
+        try {
+          const res = await fetch("/api/control", {method:"POST",
+            headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:c.id})});
+          const j = await res.json();
+          log("[control] " + (j.ok ? "ok" : "failed") + " exit=" + j.exit_code + " " +
+              String(j.output || "").slice(0, 300).replace(/\n/g, " "));
+        } catch (e) { log("[control] error: " + e); }
+        setTimeout(() => { b.disabled = false; refresh(); }, 800);
+      };
+      box.appendChild(b);
+    });
+  }catch(e){}
+}
+
 applyTheme(); applyI18n();
-loadConfig(); refresh(); setInterval(refresh, 4000);
+loadConfig(); loadControls(); refresh(); setInterval(refresh, 4000);
 </script>
 </body>
 </html>

@@ -49,5 +49,13 @@
   },
   "ui": {
     "language": "zh"
-  }
+  },
+  "controls": [
+    {
+      "id": "start-local",
+      "label": "Start local model",
+      "command": "start \"\" /b powershell -NoProfile -ExecutionPolicy Bypass -File C:\\\\path\\\\to\\\\start-local.ps1",
+      "timeout_sec": 60
+    }
+  ]
 }

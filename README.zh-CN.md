@@ -49,6 +49,7 @@ duo-router --config config.json --port 8095
 
 - 实时状态：路由 / 本地模型 / 云端
 - 切换路由模式（保存为默认）
+- **服务控制**：按钮来自 `config.controls`，点击在本机执行命令（启停引擎、启动脚本等）并显示输出
 - 编辑两侧的 Base URL、模型、Key 和监听端口
 - 开关「提示词脱敏」并编辑脱敏指令
 - 内置路由测试：显示**谁回答的、耗时、降级原因**
@@ -133,6 +134,22 @@ Bearer Token、Cookie、私钥 → 固定占位符），然后再可选地交给
 `base_url` / `model` 留空则复用本地端点。改写调用会关闭思考（`reasoning_effort: "none"`）。
 实测 2B 模型做脱敏不可靠（会漏改/失败），4B~8B 可用；收益主要在省显存和与主模型共存，
 实际耗时通常还是被云端调用主导。
+
+## 服务控制按钮
+
+在 `config.json` 里加命令，控制台就会出现对应按钮；命令通过 `cmd /c` 在本机执行，所以请把控制台绑定在 `127.0.0.1`：
+
+```json
+"controls": [
+  { "id": "start-local", "label": "启动本地模型",
+    "command": "powershell -NoProfile -ExecutionPolicy Bypass -File D:\\AIapps\\Basalt\\start-basalt.ps1",
+    "timeout_sec": 60 },
+  { "id": "stop-local", "label": "停止本地模型",
+    "command": "powershell -NoProfile -ExecutionPolicy Bypass -File D:\\AIapps\\Basalt\\stop-basalt.ps1" }
+]
+```
+
+常驻服务建议用会“脱离终端”的启动脚本（`Start-Process ... -WindowStyle Hidden`），这样按钮能立即返回。
 
 ## 接口
 
