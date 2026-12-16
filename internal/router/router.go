@@ -20,6 +20,7 @@ type Result struct {
 	Reason       string
 	CloudRefusal string
 	Sanitized    bool
+	SanitizeHits int
 	CloudPrompt  string
 	InputTokens  int
 	OutputTokens int
@@ -87,21 +88,22 @@ func cloudChat(ctx context.Context, cfg *config.Config, messages []map[string]an
 // Deterministic regex redaction runs first (and again on the model output), so
 // secrets never depend on a small model's judgement. With SkipModel only the
 // rules run, which is instant.
-func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any) ([]map[string]any, string, error) {
+func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any) ([]map[string]any, string, int, error) {
 	idx, text := lastUserText(messages)
 	if idx < 0 || strings.TrimSpace(text) == "" {
-		return messages, "", nil
+		return messages, "", 0, nil
 	}
 
 	regexText := text
+	hits := 0
 	if cfg.Sanitize.RegexPass {
-		regexText, _ = redact.Redact(text)
+		regexText, hits = redact.Redact(text)
 	}
 	if cfg.Sanitize.SkipModel {
 		if strings.TrimSpace(regexText) == strings.TrimSpace(text) {
-			return messages, "", nil
+			return messages, "", 0, nil
 		}
-		return withLastUser(messages, idx, regexText), regexText, nil
+		return withLastUser(messages, idx, regexText), regexText, hits, nil
 	}
 
 	instr := cfg.Sanitize.Instruction
@@ -145,15 +147,17 @@ func Sanitize(ctx context.Context, cfg *config.Config, messages []map[string]any
 	if res.Err != nil || strings.TrimSpace(res.Content) == "" {
 		if strings.TrimSpace(regexText) != strings.TrimSpace(text) {
 			// Model failed but the rules already removed the secrets.
-			return withLastUser(messages, idx, regexText), regexText, nil
+			return withLastUser(messages, idx, regexText), regexText, hits, nil
 		}
-		return messages, "", res.Err
+		return messages, "", 0, res.Err
 	}
 	rewritten := strings.TrimSpace(res.Content)
 	if cfg.Sanitize.RegexPass {
-		rewritten, _ = redact.Redact(rewritten)
+		var extra int
+		rewritten, extra = redact.Redact(rewritten)
+		hits += extra
 	}
-	return withLastUser(messages, idx, rewritten), rewritten, nil
+	return withLastUser(messages, idx, rewritten), rewritten, hits, nil
 }
 
 func withLastUser(messages []map[string]any, idx int, content string) []map[string]any {
@@ -237,6 +241,7 @@ func Route(ctx context.Context, cfg *config.Config, mode string,
 		l.Reason = c.Reason
 		l.CloudRefusal = c.CloudRefusal
 		l.Sanitized = c.Sanitized
+		l.SanitizeHits = c.SanitizeHits
 		l.CloudPrompt = c.CloudPrompt
 		return l
 	}
@@ -249,13 +254,15 @@ func routeCloud(ctx context.Context, cfg *config.Config, messages []map[string]a
 	cloudMessages := messages
 	sanitized := false
 	cloudPrompt := ""
+	sanitizeHits := 0
 	if cfg.Sanitize.Enabled {
-		if rewritten, prompt, err := Sanitize(ctx, cfg, messages); err == nil && prompt != "" {
-			cloudMessages, sanitized, cloudPrompt = rewritten, true, prompt
+		if rewritten, prompt, hits, err := Sanitize(ctx, cfg, messages); err == nil && prompt != "" {
+			cloudMessages, sanitized, cloudPrompt, sanitizeHits = rewritten, true, prompt, hits
 		}
 	}
 	r := fromUpstream("cloud", cloudChat(ctx, cfg, cloudMessages, maxTokens, temperature, tools, toolChoice))
 	r.Sanitized = sanitized
+	r.SanitizeHits = sanitizeHits
 	r.CloudPrompt = cloudPrompt
 
 	switch {

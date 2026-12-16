@@ -138,12 +138,13 @@ func (s *Server) handleTest(w http.ResponseWriter, r *http.Request) {
 	res := router.Route(ctx, &cfg, mode,
 		[]map[string]any{{"role": "user", "content": question}}, maxTokens, 0.3, nil, nil)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"by":           res.By,
-		"content":      res.Content,
-		"reason":       renderReason(res.Reason),
-		"sanitized":    res.Sanitized,
-		"cloud_prompt": res.CloudPrompt,
-		"elapsed":      time.Since(start).Seconds(),
+		"by":            res.By,
+		"content":       res.Content,
+		"reason":        renderReason(res.Reason),
+		"sanitized":     res.Sanitized,
+		"sanitize_hits": res.SanitizeHits,
+		"cloud_prompt":  res.CloudPrompt,
+		"elapsed":       time.Since(start).Seconds(),
 	})
 }
 
@@ -231,6 +232,7 @@ func (s *Server) handleOpenAI(w http.ResponseWriter, r *http.Request) {
 				"mode":            mode,
 				"fallback_reason": renderReason(res.Reason),
 				"sanitized":       res.Sanitized,
+				"sanitize_hits":   res.SanitizeHits,
 			},
 			"usage": map[string]any{"prompt_tokens": res.InputTokens, "completion_tokens": res.OutputTokens,
 				"total_tokens": res.InputTokens + res.OutputTokens},

@@ -106,7 +106,7 @@ func TestSanitizeRewritesOnlyLastUserTurn(t *testing.T) {
 		{"role": "system", "content": "be brief"},
 		{"role": "user", "content": oldPrompt},
 	}
-	out, rewritten, err := Sanitize(context.Background(), cfg, msgs)
+	out, rewritten, hits, err := Sanitize(context.Background(), cfg, msgs)
 	if err != nil {
 		t.Fatalf("sanitize error: %v", err)
 	}
@@ -121,6 +121,35 @@ func TestSanitizeRewritesOnlyLastUserTurn(t *testing.T) {
 	}
 	if msgs[1]["content"] != oldPrompt {
 		t.Fatalf("input slice must not be mutated")
+	}
+	if hits < 2 {
+		t.Fatalf("expected at least 2 redactions (ip + domain), got %d", hits)
+	}
+}
+
+func TestSanitizeSkipModelUsesRulesOnly(t *testing.T) {
+	called := false
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		http.Error(w, "must not be called", http.StatusInternalServerError)
+	}))
+	defer local.Close()
+
+	cfg := testConfig(local.URL+"/v1", "http://127.0.0.1:1/v1")
+	cfg.Sanitize.SkipModel = true
+	msgs := []map[string]any{{"role": "user", "content": oldPrompt}}
+	out, prompt, hits, err := Sanitize(context.Background(), cfg, msgs)
+	if err != nil || called {
+		t.Fatalf("rules-only mode must not call the model (err=%v called=%v)", err, called)
+	}
+	if strings.Contains(prompt, "acme-corp.com") || strings.Contains(prompt, "10.1.2.3") {
+		t.Fatalf("secrets survived rules-only pass: %s", prompt)
+	}
+	if hits < 2 {
+		t.Fatalf("expected hits, got %d", hits)
+	}
+	if out[0]["content"] != prompt {
+		t.Fatalf("message not replaced")
 	}
 }
 

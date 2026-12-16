@@ -196,7 +196,7 @@ const I18N = {
     save:"保存配置", testTitle:"路由测试", send:"发送", agentsTitle:"接入 Agent",
     agentClient:"客户端", agentBase:"Base URL / 环境变量", agentsHint:"模型名 duo，API Key 随便填；Claude Code 用 ANTHROPIC_BASE_URL 指向本服务。",
     saved:"已保存", sendTip:"输入问题后发送", running:"请求中…", failed:"失败",
-    answeredBy:"回答方", elapsed:"耗时", reason:"原因", sanitized:"已脱敏", cloudPrompt:"实际发给云端的提示词",
+    answeredBy:"回答方", elapsed:"耗时", reason:"原因", sanitized:"已脱敏", sanitizedHits:"脱敏 {n} 处", cloudPrompt:"实际发给云端的提示词",
     aboutTitle:"关于", aboutText:"云端优先、拒答自动切本地的 LLM 路由。完整文档见仓库 README；源码 MIT 许可。"},
   en: {tagline:"Cloud first, automatic local fallback · OpenAI + Anthropic APIs", modeTitle:"Routing mode",
     modeAuto:"cloud first; fallback on refusal/empty/error", modeLocalFirst:"local first; cloud when local refuses",
@@ -212,7 +212,7 @@ const I18N = {
     save:"Save config", testTitle:"Routing test", send:"Send", agentsTitle:"Connect an agent",
     agentClient:"Client", agentBase:"Base URL / environment", agentsHint:"Use model name duo with any API key; for Claude Code point ANTHROPIC_BASE_URL here.",
     saved:"saved", sendTip:"Type a question first", running:"running...", failed:"failed",
-    answeredBy:"answered by", elapsed:"elapsed", reason:"reason", sanitized:"sanitized", cloudPrompt:"prompt sent to cloud",
+    answeredBy:"answered by", elapsed:"elapsed", reason:"reason", sanitized:"sanitized", sanitizedHits:"sanitized {n} item(s)", cloudPrompt:"prompt sent to cloud",
     aboutTitle:"About", aboutText:"Cloud-first LLM router with automatic local fallback. See the repository README; MIT licensed."},
 };
 let lang = localStorage.getItem("duo.lang") || "zh";
@@ -347,7 +347,7 @@ $("#send").onclick = async ()=>{
     $("#answer").textContent = j.content || "";
     let meta = `${I18N[lang].answeredBy}: ${by}${by==="cloud"?"":" "}· ${I18N[lang].elapsed}: ${sec}s`;
     if (j.reason) meta += ` · ${I18N[lang].reason}: ${j.reason}`;
-    if (j.sanitized) meta += ` · ${I18N[lang].sanitized}`;
+    if (j.sanitized) meta += ` · ${j.sanitize_hits ? I18N[lang].sanitizedHits.replace("{n}", j.sanitize_hits) : I18N[lang].sanitized}`;
     $("#meta").textContent = meta;
     log(`[${by}] ${(j.content||"").slice(0,300)}`);
     if (j.sanitized && j.cloud_prompt) log(`[${I18N[lang].cloudPrompt}] ${j.cloud_prompt}`);
